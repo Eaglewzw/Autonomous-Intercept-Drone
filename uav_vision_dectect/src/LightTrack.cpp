@@ -122,13 +122,17 @@ void LightTrack::init(const uint8_t *img, Bbox &box, int im_h , int im_w) {
     ori_img_h = im_h;
     ori_img_w = im_w;
 
-    this->target_sz.x = box.x1-box.x0;
-    this->target_sz.y = box.y1-box.y0;
-    this->target_pos.x = box.x0 + (box.x1-box.x0)/2;
-    this->target_pos.y = box.y0 + (box.y1-box.y0)/2;
+    this->target_sz.x = box.x1 - box.x0;
+    this->target_sz.y = box.y1 - box.y0;
+    this->target_pos.x = box.x0 + (box.x1 - box.x0) * 0.5f;
+    this->target_pos.y = box.y0 + (box.y1 - box.y0) * 0.5f;
 
-    std::cout << "init target pos: " << target_pos << std::endl;
-    std::cout << "init target_sz: " << target_sz << std::endl;
+    this->grid_r_ = score_size / 2;
+    this->grid_c_ = score_size / 2;
+    this->last_grid_r_ = score_size / 2;
+    this->last_grid_c_ = score_size / 2;
+    this->grid_initialized_ = true;
+    this->track_score = 1.0f;
 
     this->grids();
 
@@ -174,18 +178,25 @@ void LightTrack::init(const uint8_t *img, Bbox &box, int im_h , int im_w) {
 
 
 
-static int last_cls_score_positon = 170;
-bool LightTrack::target_pos_change(void)
+bool LightTrack::target_pos_change(float score_thresh, int max_grid_jump)
 {
-    bool IsChangeFlag = 0;
-    if(abs(this->cls_score_position - last_cls_score_positon ) <= 25){
-        IsChangeFlag = 0;
-        last_cls_score_positon = this->cls_score_position;
-    } else{
-        IsChangeFlag = 1;
-        last_cls_score_positon = 170;
+    if (!grid_initialized_) {
+        return true;
     }
-    return IsChangeFlag;
+    if (track_score < score_thresh) {
+        grid_initialized_ = false;
+        return true;
+    }
+    int dr = grid_r_ - last_grid_r_;
+    int dc = grid_c_ - last_grid_c_;
+    float dist = std::hypot(static_cast<float>(dr), static_cast<float>(dc));
+    if (dist <= static_cast<float>(max_grid_jump)) {
+        last_grid_r_ = grid_r_;
+        last_grid_c_ = grid_c_;
+        return false;
+    }
+    grid_initialized_ = false;
+    return true;
 }
 
 void LightTrack::update(const cv::Mat &x_crops, float scale_z) {
@@ -221,10 +232,8 @@ void LightTrack::update(const cv::Mat &x_crops, float scale_z) {
     }
 
     auto max_it = std::max_element(cls_score_sigmoid.begin(), cls_score_sigmoid.end());
-    cls_score_position = std::distance(cls_score_sigmoid.begin(), max_it);
+    cls_score_position = static_cast<int>(std::distance(cls_score_sigmoid.begin(), max_it));
     track_score = *max_it;
-    std::cout << "The maximum value in the vector is: " << track_score
-              << " at position " << cls_score_position << std::endl;
 
     // Parse bbox_pred [1, 4, 18, 18]
     const float* bbox_pred_data = outputs[1].GetTensorData<float>();
@@ -264,23 +273,26 @@ void LightTrack::update(const cv::Mat &x_crops, float scale_z) {
     int r_max = 0, c_max = 0;
     float maxScore = 0;
     for (int i = 0; i < spatial; i++) {
-        pscore[i] = (penalty[i] * cls_score_sigmoid[i]) * (1 - window_influence) + window[i] * window_influence;
+        pscore[i] = (penalty[i] * cls_score_sigmoid[i]) * (1.0f - window_influence) + window[i] * window_influence;
         if (pscore[i] > maxScore) {
             maxScore = pscore[i];
-            r_max = std::floor(i / rows);
-            c_max = ((float)i / rows - r_max) * rows;
+            r_max = i / cols;
+            c_max = i % cols;
         }
     }
 
+    grid_r_ = r_max;
+    grid_c_ = c_max;
+
     // Decode to real size
     int idx = r_max * cols + c_max;
-    float pred_xs = (pred_x1[idx] + pred_x2[idx]) / 2;
-    float pred_ys = (pred_y1[idx] + pred_y2[idx]) / 2;
+    float pred_xs = (pred_x1[idx] + pred_x2[idx]) * 0.5f;
+    float pred_ys = (pred_y1[idx] + pred_y2[idx]) * 0.5f;
     float pred_w = pred_x2[idx] - pred_x1[idx];
     float pred_h = pred_y2[idx] - pred_y1[idx];
 
-    float diff_xs = (pred_xs - instance_size / 2) / scale_z;
-    float diff_ys = (pred_ys - instance_size / 2) / scale_z;
+    float diff_xs = (pred_xs - instance_size * 0.5f) / scale_z;
+    float diff_ys = (pred_ys - instance_size * 0.5f) / scale_z;
     pred_w /= scale_z;
     pred_h /= scale_z;
 
@@ -289,16 +301,11 @@ void LightTrack::update(const cv::Mat &x_crops, float scale_z) {
 
     float lr_ = penalty[idx] * cls_score_sigmoid[idx] * lr;
 
-    float res_xs = float(target_pos.x + diff_xs);
-    float res_ys = float(target_pos.y + diff_ys);
-    float res_w = pred_w * lr + (1 - lr_) * target_sz.x;
-    float res_h = pred_h * lr + (1 - lr_) * target_sz.y;
+    target_pos.x = target_pos.x + diff_xs;
+    target_pos.y = target_pos.y + diff_ys;
 
-    target_pos.x = int(res_xs);
-    target_pos.y = int(res_ys);
-
-    target_sz.x = target_sz.x * (1 - lr_) + lr_ * res_w;
-    target_sz.y = target_sz.y * (1 - lr_) + lr_ * res_h;
+    target_sz.x = pred_w * lr_ + (1.0f - lr_) * target_sz.x;
+    target_sz.y = pred_h * lr_ + (1.0f - lr_) * target_sz.y;
 }
 
 void LightTrack::track(const uint8_t *img) {
@@ -319,10 +326,10 @@ void LightTrack::track(const uint8_t *img) {
 
     this->update(x_crop, scale_z);
 
-    target_pos.x = std::max(0, std::min(ori_img_w, target_pos.x));
-    target_pos.y = std::max(0, std::min(ori_img_h, target_pos.y));
-    target_sz.x = float(std::max(10, std::min(ori_img_w, int(target_sz.x))));
-    target_sz.y = float(std::max(10, std::min(ori_img_h, int(target_sz.y))));
+    target_pos.x = std::max(0.0f, std::min(static_cast<float>(ori_img_w), target_pos.x));
+    target_pos.y = std::max(0.0f, std::min(static_cast<float>(ori_img_h), target_pos.y));
+    target_sz.x = std::max(10.0f, std::min(static_cast<float>(ori_img_w), target_sz.x));
+    target_sz.y = std::max(10.0f, std::min(static_cast<float>(ori_img_h), target_sz.y));
 }
 
 void LightTrack::grids() {

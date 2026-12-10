@@ -24,6 +24,7 @@
 #include <optional>
 #include <tuple>
 #include <array>
+#include <deque>
 #include <cmath>
 #include <memory>
 
@@ -182,12 +183,24 @@ private:
 
     // ---- 检测结果 ----
     std::optional<std::tuple<int, int, int, int>> detect_;  // (x,y,w,h) or nullopt
+    bool   detect_fresh_ = false;
+    double detect_img_time_s_ = 0.0;
+    double last_feat_time_s_  = 0.0;
+    float  last_dlos_v_ = 0.0f, last_dlos_z_ = 0.0f, last_dlog_w_ = 0.0f;
     int lost_frames_  = 0;
-    int coast_thresh_ = 30;   // 惯性续飞帧数 (at detect rate)
-    int lost_thresh_  = 90;   // 切换到 TRACK_LOST 帧数
+    int coast_thresh_ = 20;   // 惯性续飞帧数 (事件驱动 @ ~30Hz)
+    int lost_thresh_  = 60;   // 切换到 TRACK_LOST 帧数
 
     // ---- 自身状态 ----
     float roll_ = 0, pitch_ = 0, yaw_ = 0;
+    struct AttSample {
+        double time_s;
+        Eigen::Quaternionf q_b2n;
+    };
+    Eigen::Quaternionf q_b2n_latest_{1.0f, 0.0f, 0.0f, 0.0f};
+    std::deque<AttSample> att_history_;
+    double vision_latency_s_ = 0.03;
+    void query_euler_at(double img_time_s, float& r, float& p, float& y) const;
     float vx_ = 0, vy_ = 0, vz_ = 0;
     float local_z_ = 0;
     bool  hover_thrust_ok_ = false;

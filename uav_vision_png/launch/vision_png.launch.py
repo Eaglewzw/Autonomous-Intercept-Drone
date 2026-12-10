@@ -22,11 +22,11 @@ def generate_launch_description():
 
     # 允许命令行覆盖关键参数
     declare_speed = DeclareLaunchArgument(
-        'speed_cmd', default_value='5.0',
+        'speed_cmd', default_value='7.5',
         description='期望冲击速度上限 (m/s)')
 
     declare_N = DeclareLaunchArgument(
-        'N_png', default_value='4.0',
+        'N_png', default_value='4.5',
         description='比例导引系数（导航增益）')
 
     declare_csv = DeclareLaunchArgument(

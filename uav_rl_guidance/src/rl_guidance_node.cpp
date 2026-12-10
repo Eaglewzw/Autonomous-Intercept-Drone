@@ -134,6 +134,32 @@ RLGuidanceNode::policy_inference(
     return {action, h_new};
 }
 
+void RLGuidanceNode::query_euler_at(double img_time_s, float& r, float& p, float& y) const
+{
+    Eigen::Quaternionf q = q_b2n_latest_;
+    if (!att_history_.empty()) {
+        if (img_time_s <= att_history_.front().time_s) {
+            q = att_history_.front().q_b2n;
+        } else if (img_time_s >= att_history_.back().time_s) {
+            q = att_history_.back().q_b2n;
+        } else {
+            for (size_t i = att_history_.size() - 1; i > 0; --i) {
+                const auto& s1 = att_history_[i];
+                const auto& s0 = att_history_[i - 1];
+                if (s0.time_s <= img_time_s && img_time_s <= s1.time_s) {
+                    double denom = s1.time_s - s0.time_s;
+                    float alpha = (denom > 1e-6)
+                        ? clamp(static_cast<float>((img_time_s - s0.time_s) / denom), 0.0f, 1.0f)
+                        : 1.0f;
+                    q = s0.q_b2n.slerp(alpha, s1.q_b2n);
+                    break;
+                }
+            }
+        }
+    }
+    quat_to_euler(q.w(), q.x(), q.y(), q.z(), r, p, y);
+}
+
 // ============================================================
 //  特征构造 (FeatureBuilder — 1:1 对应 guidance_rl/features.py)
 // ============================================================
@@ -147,28 +173,43 @@ std::array<float, 15> RLGuidanceNode::build_features(
     bool valid = det.has_value();
 
     if (valid) {
-        auto [x, y, w, h] = *det;
-        w = std::max(w, 1); h = std::max(h, 1);
-        feat_ex_ = (x + w / 2.0f) - image_width_ / 2.0f;
-        feat_ey_ = (y + h / 2.0f) - image_height_ / 2.0f;
+        if (detect_fresh_) {
+            auto [x, y, w, h] = *det;
+            w = std::max(w, 1); h = std::max(h, 1);
+            feat_ex_ = (x + w / 2.0f) - image_width_ / 2.0f;
+            feat_ey_ = (y + h / 2.0f) - image_height_ / 2.0f;
 
-        float los_v, los_z;
-        pixel_to_los(feat_ex_, feat_ey_, focal_length_, roll, pitch, yaw, los_v, los_z);
-        float log_w = std::log(static_cast<float>(w));
-        float log_h = std::log(static_cast<float>(h));
+            float los_v, los_z;
+            pixel_to_los(feat_ex_, feat_ey_, focal_length_, roll, pitch, yaw, los_v, los_z);
+            float log_w = std::log(static_cast<float>(w));
+            float log_h = std::log(static_cast<float>(h));
 
-        if (has_los_) {
-            dlos_v = wrap_pi(los_v - feat_los_v_) / dt;
-            dlos_z = wrap_pi(los_z - feat_los_z_) / dt;
-            dlog_w = (log_w - log_w_) / dt;
+            float eff_dt = dt;
+            if (has_los_ && last_feat_time_s_ > 0.0) {
+                eff_dt = clamp(static_cast<float>(detect_img_time_s_ - last_feat_time_s_), 0.015f, 0.25f);
+                dlos_v = wrap_pi(los_v - feat_los_v_) / eff_dt;
+                dlos_z = wrap_pi(los_z - feat_los_z_) / eff_dt;
+                dlog_w = (log_w - log_w_) / eff_dt;
+                last_dlos_v_ = dlos_v;
+                last_dlos_z_ = dlos_z;
+                last_dlog_w_ = dlog_w;
+            }
+
+            feat_los_v_ = los_v;
+            feat_los_z_ = los_z;
+            log_w_ = log_w;
+            log_h_ = log_h;
+            last_feat_time_s_ = detect_img_time_s_;
+            has_los_ = true;
+            feat_age_ = 0;
+            detect_fresh_ = false;
+        } else {
+            // 无新相机帧到达时，保持上一帧平滑角速度而非用旧像素重算虚假导数
+            dlos_v = last_dlos_v_ * 0.8f;
+            dlos_z = last_dlos_z_ * 0.8f;
+            dlog_w = last_dlog_w_ * 0.8f;
+            feat_age_ = 0;
         }
-
-        feat_los_v_ = los_v;
-        feat_los_z_ = los_z;
-        log_w_ = log_w;
-        log_h_ = log_h;
-        has_los_ = true;
-        feat_age_ = 0;
     } else {
         feat_age_ += dt;
     }
@@ -276,7 +317,7 @@ RLGuidanceNode::PngResult RLGuidanceNode::png_step(
         return r;
     }
 
-    // 3) PNG 角度更新
+    // 3) PNG 角度更新（修复：仅在超过死区并更新期望角时才刷新 png_last_los_，避免慢速 LOS 变化被逐帧清零）
     float diff_v = wrap_pi(los_v - png_last_los_v_);
     float diff_z = wrap_pi(los_z - png_last_los_z_);
 
@@ -284,6 +325,10 @@ RLGuidanceNode::PngResult RLGuidanceNode::png_step(
         png_d_angle_v_ = kv_ * diff_v + png_last_v_angle_v_;
         png_d_angle_z_ = kz_ * diff_z + png_last_v_angle_z_;
         png_d_angle_v_ = clamp(png_d_angle_v_, -elev_clamp_, elev_clamp_);
+        png_last_los_v_ = los_v;
+        png_last_los_z_ = los_z;
+        png_last_v_angle_v_ = png_d_angle_v_;
+        png_last_v_angle_z_ = png_d_angle_z_;
     }
 
     // 4) Yaw PD
@@ -297,19 +342,19 @@ RLGuidanceNode::PngResult RLGuidanceNode::png_step(
 
     angles_to_velocity(png_d_angle_v_, png_d_angle_z_, d_v, r.vx, r.vy, r.vz);
 
-    // 垂直视场补偿
-    float vz_ey = clamp(k_ey_ * ey, -vz_ey_max_, vz_ey_max_);
-    r.vz += vz_ey;
+    // 软垂直视场边界保护（仅近边缘生效，避免全视场硬叠加导致冲顶）
+    if (std::abs(ey) > 340.0f) {
+        float excess = std::abs(ey) - 340.0f;
+        float sign_ey = (ey > 0.0f) ? 1.0f : -1.0f;
+        float fade = (w > 220) ? clamp(1.0f - (w - 220) / 150.0f, 0.0f, 1.0f) : 1.0f;
+        float vz_ey = clamp(sign_ey * k_ey_ * excess * fade, -2.0f, 2.0f);
+        r.vz += vz_ey;
+    }
 
     r.yaw_rate = png_d_yaw_;
     r.v_angle_v = png_d_angle_v_;
     r.v_angle_z = png_d_angle_z_;
 
-    // 更新状态
-    png_last_los_v_ = los_v;
-    png_last_los_z_ = los_z;
-    png_last_v_angle_v_ = png_d_angle_v_;
-    png_last_v_angle_z_ = png_d_angle_z_;
     png_last_ex_ = ex;
 
     return r;
@@ -542,7 +587,8 @@ void RLGuidanceNode::handle_takeoff()
 void RLGuidanceNode::handle_searching()
 {
     publish_offboard_velocity_mode();
-    publish_velocity_setpoint(0, 0, 0, 0);
+    float vz_hold = clamp((standby_altitude_ - local_z_) * 1.0f, -1.0f, 1.0f);
+    publish_velocity_setpoint(0.0f, 0.0f, vz_hold, search_yaw_rate_);
     // 检测回调切换到 INTERCEPT
 }
 
@@ -565,10 +611,16 @@ void RLGuidanceNode::handle_intercept_heartbeat()
 
 void RLGuidanceNode::handle_track_lost()
 {
-    // 制动 + 慢旋搜索
+    // 平滑减速避免急刹抬头丢视场 + 慢旋搜索
+    coast_vx_ *= 0.94f;
+    coast_vy_ *= 0.94f;
+    coast_vz_ *= 0.90f;
+    if (std::hypot(coast_vx_, coast_vy_) < 0.15f) {
+        coast_vx_ = coast_vy_ = coast_vz_ = 0.0f;
+    }
     float yaw_rate = (std::abs(coast_yaw_) > 0.01f) ? coast_yaw_ : search_yaw_rate_;
     publish_offboard_velocity_mode();
-    publish_velocity_setpoint(0, 0, 0, yaw_rate);
+    publish_velocity_setpoint(coast_vx_, coast_vy_, coast_vz_, yaw_rate);
     // 检测回调恢复 INTERCEPT
 }
 
@@ -591,23 +643,29 @@ void RLGuidanceNode::policy_tick()
         return;  // 惯性续飞，保持 coast 缓存
     }
 
+    // 使用图像曝光时刻插值对齐后的机体姿态
+    float sync_roll = roll_, sync_pitch = pitch_, sync_yaw = yaw_;
+    if (det.has_value()) {
+        query_euler_at(detect_img_time_s_, sync_roll, sync_pitch, sync_yaw);
+    }
+
     if (fallback_png_) {
         // 纯 PNG 模式
-        auto r = png_step(det, roll_, pitch_, yaw_, vx_, vy_, vz_);
+        auto r = png_step(det, sync_roll, sync_pitch, sync_yaw, vx_, vy_, vz_);
         coast_vx_ = r.vx; coast_vy_ = r.vy; coast_vz_ = r.vz; coast_yaw_ = r.yaw_rate;
         last_cmd_source_ = "png";
         publish_debug_data(r.los_v, r.los_z, r.ex, r.ey);
     } else if (watchdog_count_ > 0) {
         // Watchdog latch — 连续 N 帧回退 PNG
         watchdog_count_--;
-        auto r = png_step(det, roll_, pitch_, yaw_, vx_, vy_, vz_);
+        auto r = png_step(det, sync_roll, sync_pitch, sync_yaw, vx_, vy_, vz_);
         coast_vx_ = r.vx; coast_vy_ = r.vy; coast_vz_ = r.vz; coast_yaw_ = r.yaw_rate;
         last_cmd_source_ = "png_watchdog";
         publish_debug_data(r.los_v, r.los_z, r.ex, r.ey);
     } else {
         // 策略推理
         try {
-            auto obs = build_features(det, roll_, pitch_, yaw_,
+            auto obs = build_features(det, sync_roll, sync_pitch, sync_yaw,
                                       vx_, vy_, vz_, local_z_, 0.05f);
             auto [action, h_new] = policy_inference(obs, gru_hidden_);
 
@@ -655,6 +713,15 @@ void RLGuidanceNode::policy_tick()
 
 void RLGuidanceNode::detect_cb(const RectMsg::SharedPtr msg)
 {
+    double now_s = this->now().seconds();
+    double stamp_s = static_cast<double>(msg->header.stamp.sec) +
+                     static_cast<double>(msg->header.stamp.nanosec) * 1e-9;
+    if (stamp_s > 0.0 && (now_s - stamp_s) >= -0.02 && (now_s - stamp_s) <= 0.5) {
+        detect_img_time_s_ = stamp_s;
+    } else {
+        detect_img_time_s_ = now_s - vision_latency_s_;
+    }
+
     if (msg->width == -1) {
         detect_ = std::nullopt;
         lost_frames_++;
@@ -663,6 +730,7 @@ void RLGuidanceNode::detect_cb(const RectMsg::SharedPtr msg)
         detect_ = std::make_tuple(
             static_cast<int>(msg->x), static_cast<int>(msg->y),
             static_cast<int>(msg->width), static_cast<int>(msg->height));
+        detect_fresh_ = true;
         lost_frames_ = 0;
 
         if (state_ == RLState::SEARCHING) {
@@ -670,6 +738,8 @@ void RLGuidanceNode::detect_cb(const RectMsg::SharedPtr msg)
             // 重置策略 & PNG 状态
             gru_hidden_.fill(0);
             has_los_ = false;
+            last_feat_time_s_ = 0.0;
+            last_dlos_v_ = last_dlos_z_ = last_dlog_w_ = 0.0f;
             feat_age_ = 0;
             png_reset();
             state_ = RLState::INTERCEPT;
@@ -677,6 +747,8 @@ void RLGuidanceNode::detect_cb(const RectMsg::SharedPtr msg)
             RCLCPP_INFO(this->get_logger(), "→ 目标重新出现，恢复 INTERCEPT");
             gru_hidden_.fill(0);
             has_los_ = false;
+            last_feat_time_s_ = 0.0;
+            last_dlos_v_ = last_dlos_z_ = last_dlog_w_ = 0.0f;
             feat_age_ = 0;
             png_reset();
             state_ = RLState::INTERCEPT;
@@ -687,8 +759,20 @@ void RLGuidanceNode::detect_cb(const RectMsg::SharedPtr msg)
 
 void RLGuidanceNode::odom_cb(const VehicleOdometry::SharedPtr msg)
 {
+    Eigen::Quaternionf q(msg->q[0], msg->q[1], msg->q[2], msg->q[3]);
+    if (q.norm() > 1e-6f) {
+        q.normalize();
+        q_b2n_latest_ = q;
+    }
     quat_to_euler(msg->q[0], msg->q[1], msg->q[2], msg->q[3],
                   roll_, pitch_, yaw_);
+
+    double t_now = this->now().seconds();
+    att_history_.push_back({t_now, q_b2n_latest_});
+    while (att_history_.size() > 2 &&
+           (t_now - att_history_.front().time_s) > 0.5) {
+        att_history_.pop_front();
+    }
 }
 
 void RLGuidanceNode::local_pos_cb(const VehicleLocalPosition::SharedPtr msg)

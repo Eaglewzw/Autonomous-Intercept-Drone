@@ -25,12 +25,17 @@ public:
 
     int cls_score_position = 0;
     float track_score = 0.0f;
-    bool target_pos_change(void);
+    bool target_pos_change(float score_thresh = 0.35f, int max_grid_jump = 5);
 
-    cv::Point target_pos = {0, 0};
+    cv::Point2f target_pos = {0.f, 0.f};
     cv::Point2f target_sz = {0.f, 0.f};
 
 private:
+    int grid_r_ = 9;
+    int grid_c_ = 9;
+    int last_grid_r_ = 9;
+    int last_grid_c_ = 9;
+    bool grid_initialized_ = false;
     Ort::Env env_;
     Ort::Session session_init_;
     Ort::Session session_update_;
