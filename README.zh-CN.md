@@ -40,7 +40,19 @@
   <p><b>📺 <a href="https://www.bilibili.com/video/BV1sKBVBgEZ9/">点击此处前往 Bilibili 观看完整高清演示视频</a></b></p>
 </div>
 
-### 2. 小目标无人机检测框架
+### 2. 多运动模式纯视觉拦截演示
+<div align="center">
+  <img src="assets/demo_circle.gif" alt="圆周运动目标拦截演示" width="80%">
+  <p><i>圆周运动目标（Circle, 2.5 m/s）— 命中距离 0.337 m，耗时 5.84 s（第一视角 + Gazebo 3D + 俯视轨迹 + 相对距离）</i></p>
+
+  <img src="assets/demo_sinusoidal.gif" alt="正弦游走目标拦截演示" width="80%">
+  <p><i>正弦游走目标（Sinusoidal, 3.0 m/s）— 命中距离 0.424 m，耗时 10.73 s（第一视角 + Gazebo 3D + 俯视轨迹 + 相对距离）</i></p>
+
+  <img src="assets/demo_random_walk.gif" alt="随机游走目标拦截演示" width="80%">
+  <p><i>随机游走目标（Random Walk, 3.0 m/s）— 命中距离 0.400 m，耗时 4.93 s（第一视角 + Gazebo 3D + 俯视轨迹 + 相对距离）</i></p>
+</div>
+
+### 3. 小目标无人机检测框架
 <div align="center">
   <img src="assets/小目标无人机检测框架.png" alt="小目标检测框架" width="80%">
   <p><i>（针对无人机“点目标”优化的视觉处理流程）</i></p>

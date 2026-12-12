@@ -36,7 +36,19 @@ Developed in the ROS 2 environment and combined with the PX4 firmware and the Ga
   <p><b>📺 <a href="https://www.bilibili.com/video/BV1sKBVBgEZ9/">Click here to watch the full HD demonstration video on Bilibili</a></b></p>
 </div>
 
-### 2. Small-Target Drone Detection Framework
+### 2. Multi-Mode Pure-Vision Interception Demos
+<div align="center">
+  <img src="assets/demo_circle.gif" alt="Circle target interception demo" width="80%">
+  <p><i>Circle Target (2.5 m/s) — Hit distance: 0.337 m in 5.84 s (FPV + Gazebo 3D + 2D Trajectory + Relative Distance)</i></p>
+
+  <img src="assets/demo_sinusoidal.gif" alt="Sinusoidal target interception demo" width="80%">
+  <p><i>Sinusoidal Target (3.0 m/s) — Hit distance: 0.424 m in 10.73 s (FPV + Gazebo 3D + 2D Trajectory + Relative Distance)</i></p>
+
+  <img src="assets/demo_random_walk.gif" alt="Random walk target interception demo" width="80%">
+  <p><i>Random Walk Target (3.0 m/s) — Hit distance: 0.400 m in 4.93 s (FPV + Gazebo 3D + 2D Trajectory + Relative Distance)</i></p>
+</div>
+
+### 3. Small-Target Drone Detection Framework
 <div align="center">
   <img src="assets/小目标无人机检测框架.png" alt="Small-target detection framework" width="80%">
   <p><i>(Vision processing pipeline optimized for drone "point targets".)</i></p>
