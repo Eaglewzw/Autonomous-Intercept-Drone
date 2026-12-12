@@ -42,14 +42,19 @@
 
 ### 2. 多运动模式纯视觉拦截演示
 <div align="center">
-  <img src="assets/demo_circle.gif" alt="圆周运动目标拦截演示" width="80%">
-  <p><i>圆周运动目标（Circle, 2.5 m/s）— 命中距离 0.337 m，耗时 5.84 s（第一视角 + Gazebo 3D + 俯视轨迹 + 相对距离）</i></p>
-
-  <img src="assets/demo_sinusoidal.gif" alt="正弦游走目标拦截演示" width="80%">
-  <p><i>正弦游走目标（Sinusoidal, 3.0 m/s）— 命中距离 0.424 m，耗时 10.73 s（第一视角 + Gazebo 3D + 俯视轨迹 + 相对距离）</i></p>
-
-  <img src="assets/demo_random_walk.gif" alt="随机游走目标拦截演示" width="80%">
-  <p><i>随机游走目标（Random Walk, 3.0 m/s）— 命中距离 0.400 m，耗时 4.93 s（第一视角 + Gazebo 3D + 俯视轨迹 + 相对距离）</i></p>
+  <table>
+    <tr>
+      <td align="center"><img src="assets/demo_circle.gif" alt="圆周运动目标拦截演示" width="300px"><br><b>圆周运动 (Circle, 2.5 m/s)</b></td>
+      <td align="center"><img src="assets/demo_sinusoidal.gif" alt="正弦游走目标拦截演示" width="300px"><br><b>正弦游走 (Sinusoidal, 3.0 m/s)</b></td>
+      <td align="center"><img src="assets/demo_random_walk.gif" alt="随机游走目标拦截演示" width="300px"><br><b>随机游走 (Random Walk, 3.0 m/s)</b></td>
+    </tr>
+    <tr>
+      <td align="center">命中：0.337 m @ 5.84 s</td>
+      <td align="center">命中：0.424 m @ 10.73 s</td>
+      <td align="center">命中：0.400 m @ 4.93 s</td>
+    </tr>
+  </table>
+  <p><i>（每个画面同步展示拦截机第一视角 + Gazebo 3D 第三视角 + 2D 俯视轨迹 + 相对距离曲线，点击可放大查看）</i></p>
 </div>
 
 ### 3. 小目标无人机检测框架

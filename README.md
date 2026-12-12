@@ -38,14 +38,19 @@ Developed in the ROS 2 environment and combined with the PX4 firmware and the Ga
 
 ### 2. Multi-Mode Pure-Vision Interception Demos
 <div align="center">
-  <img src="assets/demo_circle.gif" alt="Circle target interception demo" width="80%">
-  <p><i>Circle Target (2.5 m/s) — Hit distance: 0.337 m in 5.84 s (FPV + Gazebo 3D + 2D Trajectory + Relative Distance)</i></p>
-
-  <img src="assets/demo_sinusoidal.gif" alt="Sinusoidal target interception demo" width="80%">
-  <p><i>Sinusoidal Target (3.0 m/s) — Hit distance: 0.424 m in 10.73 s (FPV + Gazebo 3D + 2D Trajectory + Relative Distance)</i></p>
-
-  <img src="assets/demo_random_walk.gif" alt="Random walk target interception demo" width="80%">
-  <p><i>Random Walk Target (3.0 m/s) — Hit distance: 0.400 m in 4.93 s (FPV + Gazebo 3D + 2D Trajectory + Relative Distance)</i></p>
+  <table>
+    <tr>
+      <td align="center"><img src="assets/demo_circle.gif" alt="Circle target interception demo" width="300px"><br><b>Circle (2.5 m/s)</b></td>
+      <td align="center"><img src="assets/demo_sinusoidal.gif" alt="Sinusoidal target interception demo" width="300px"><br><b>Sinusoidal (3.0 m/s)</b></td>
+      <td align="center"><img src="assets/demo_random_walk.gif" alt="Random walk target interception demo" width="300px"><br><b>Random Walk (3.0 m/s)</b></td>
+    </tr>
+    <tr>
+      <td align="center">Hit: 0.337 m @ 5.84 s</td>
+      <td align="center">Hit: 0.424 m @ 10.73 s</td>
+      <td align="center">Hit: 0.400 m @ 4.93 s</td>
+    </tr>
+  </table>
+  <p><i>(Each demo shows synchronized Interceptor FPV + Gazebo 3D View + 2D Top-Down Trajectory + Relative Distance; click any GIF to enlarge.)</i></p>
 </div>
 
 ### 3. Small-Target Drone Detection Framework
