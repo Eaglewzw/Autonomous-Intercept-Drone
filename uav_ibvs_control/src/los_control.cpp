@@ -419,14 +419,14 @@ void uav_chase::hover()
 { 
     // 悬停
 	publish_offboard_control_mode_vel();
-	publish_trajectory_velocity(0,0,0,this->yaw);
+	publish_trajectory_velocity(0, 0, 0, 0.0f);
 }
 void uav_chase::waiting_for_detect()
 {
     // 如果丢失目标，进入到速度控制模式，保证不坠机 track_time要超过100的原因是识别部分前100帧不稳定
 	if(lost_track > 60 || track_time <100){
 		publish_offboard_control_mode_vel();
-		 publish_trajectory_velocity(0,0,0,this->yaw);
+		publish_trajectory_velocity(0, 0, 0, 0.0f);
 
 		// publish_offboard_control_mode();
 		// publish_trajectory_setpoint(0,0,-standby_height,-3.14);

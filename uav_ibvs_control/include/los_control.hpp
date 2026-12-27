@@ -48,7 +48,7 @@ private:
 	//  发布轨迹控制
 	void publish_trajectory_setpoint(float x,float y,float z,float yaw);
 	//  发布速度控制
-	void publish_trajectory_velocity(float x,float y,float z,float yaw);
+	void publish_trajectory_velocity(float x,float y,float z,float yawspeed);
 	//  发布控制命令
 	void publish_vehicle_command(uint16_t command, float param1 = 0.0, float param2 = 0.0);
 	//  发布升力及角度控制
@@ -383,14 +383,14 @@ void uav_chase::publish_trajectory_setpoint(float x,float y,float z,float yaw)
  *        For this example, it sends a trajectory setpoint to make the
  *        vehicle hover at 5 meters with a yaw angle of 180 degrees.
  */
-void uav_chase::publish_trajectory_velocity(float x,float y,float z,float yaw)
+void uav_chase::publish_trajectory_velocity(float x,float y,float z,float yawspeed)
 {
 	TrajectorySetpoint msg{};
 	//	使用的是FRD坐标系
 	msg.position = {nan(""),nan(""),nan("")};
 	msg.velocity = {x,y,z};
 	msg.yaw = nan(""); // [-PI:PI]
-	msg.yawspeed = yaw;
+	msg.yawspeed = yawspeed;
 	msg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
 	trajectory_setpoint_publisher_->publish(msg);
 }
