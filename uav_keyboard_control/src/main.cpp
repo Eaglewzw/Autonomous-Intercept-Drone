@@ -8,22 +8,35 @@
 #include <px4_msgs/msg/vehicle_status.hpp>
 #include <termios.h>
 #include <unistd.h>
+#include <sys/select.h>
+#include <mutex>
+#include <thread>
 
 using namespace std::chrono;
 using namespace px4_msgs::msg;
 
 
 
-// 读取键盘输入
+// 读取键盘输入（带超时以便响应 rclcpp::shutdown）
 char getKey()
 {
     termios oldt, newt;
-    char ch;
+    char ch = 0;
     tcgetattr(STDIN_FILENO, &oldt);
     newt = oldt;
     newt.c_lflag &= ~(ICANON | ECHO);
     tcsetattr(STDIN_FILENO, TCSANOW, &newt);
-    ch = getchar();
+
+    fd_set readfds;
+    FD_ZERO(&readfds);
+    FD_SET(STDIN_FILENO, &readfds);
+    timeval tv{0, 100000}; // 100ms timeout
+    if (select(STDIN_FILENO + 1, &readfds, nullptr, nullptr, &tv) > 0) {
+        if (read(STDIN_FILENO, &ch, 1) <= 0) {
+            ch = 0;
+        }
+    }
+
     tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
     return ch;
 }
@@ -41,13 +54,27 @@ class DroneKeyboardControl : public rclcpp::Node
             offboard_control_mode_publisher_ = this->create_publisher<OffboardControlMode>("/px4_1/fmu/in/offboard_control_mode", 10);
             trajectory_setpoint_publisher_ = this->create_publisher<TrajectorySetpoint>("/px4_1/fmu/in/trajectory_setpoint", 10);
             vehicle_command_publisher_ = this->create_publisher<VehicleCommand>("/px4_1/fmu/in/vehicle_command", 10);
-            status_subscription_ =  this->create_subscription<px4_msgs::msg::VehicleStatus>(
-            "/px4_1/fmu/out/vehicle_status", 10, std::bind(&DroneKeyboardControl::status_callback, this, std::placeholders::_1));
+
+            rmw_qos_profile_t qos_profile = rmw_qos_profile_sensor_data;
+            auto qos = rclcpp::QoS(
+                rclcpp::QoSInitialization(qos_profile.history, 5), qos_profile);
+            status_subscription_ = this->create_subscription<px4_msgs::msg::VehicleStatus>(
+                "/px4_1/fmu/out/vehicle_status", qos,
+                std::bind(&DroneKeyboardControl::status_callback, this, std::placeholders::_1));
 
             control_thread_ = std::thread(&DroneKeyboardControl::uav_takeoff_loop, this);
+            keyboard_thread_ = std::thread(&DroneKeyboardControl::run, this);
             RCLCPP_INFO(this->get_logger(), "Drone Keyboard Control Node Started. Use W/A/S/D for movement and Q/E for altitude.");
+        }
 
-            run();
+        ~DroneKeyboardControl()
+        {
+            if (keyboard_thread_.joinable()) {
+                keyboard_thread_.join();
+            }
+            if (control_thread_.joinable()) {
+                control_thread_.join();
+            }
         }
 
 
@@ -81,6 +108,7 @@ class DroneKeyboardControl : public rclcpp::Node
 
         void publish_trajectory_setpoint()
         {
+            std::lock_guard<std::mutex> lock(msg_mutex_);
             keyboard_msg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
             trajectory_setpoint_publisher_->publish(keyboard_msg);
 
@@ -108,58 +136,74 @@ class DroneKeyboardControl : public rclcpp::Node
             while (rclcpp::ok()) {
 
                 char key = getKey();
+                if (key == 0) {
+                    continue;
+                }
 
                 switch (key) {
-                    case 'w':
+                    case 'w': {
+                        std::lock_guard<std::mutex> lock(msg_mutex_);
                         keyboard_msg.position[0] += 0.1;
                         keyboard_msg.yaw = -3.14; // [-PI:PI]
                         keyboard_msg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
                         trajectory_setpoint_publisher_->publish(keyboard_msg);
                         RCLCPP_INFO(this->get_logger(), "Moving Forward");
                         break;
+                    }
 
-                    case 's':
+                    case 's': {
+                        std::lock_guard<std::mutex> lock(msg_mutex_);
                         keyboard_msg.position[0] -= 0.1;
                         keyboard_msg.yaw = -3.14; // [-PI:PI]
                         keyboard_msg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
                         trajectory_setpoint_publisher_->publish(keyboard_msg);
                         RCLCPP_INFO(this->get_logger(), "Moving Backward");
                         break;
+                    }
 
-                    case 'a':
+                    case 'a': {
+                        std::lock_guard<std::mutex> lock(msg_mutex_);
                         keyboard_msg.position[1] += 0.1;
                         // keyboard_msg.yaw = -3.14; // [-PI:PI]
                         keyboard_msg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
                         trajectory_setpoint_publisher_->publish(keyboard_msg);
                         RCLCPP_INFO(this->get_logger(), "Moving Left");
                         break;
+                    }
 
-                    case 'd':
+                    case 'd': {
+                        std::lock_guard<std::mutex> lock(msg_mutex_);
                         keyboard_msg.position[1] -= 0.1;
                         // keyboard_msg.yaw = -3.14; // [-PI:PI]
                         keyboard_msg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
                         trajectory_setpoint_publisher_->publish(keyboard_msg);
                         RCLCPP_INFO(this->get_logger(), "Moving Right");
                         break;
+                    }
 
-                    case 'q':
+                    case 'q': {
+                        std::lock_guard<std::mutex> lock(msg_mutex_);
                         keyboard_msg.position[2] += 0.1;
                         // keyboard_msg.yaw = -3.14; // [-PI:PI]
                         keyboard_msg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
                         trajectory_setpoint_publisher_->publish(keyboard_msg);
                         RCLCPP_INFO(this->get_logger(), "Moving Up");
                         break;
+                    }
 
-                    case 'e':
+                    case 'e': {
+                        std::lock_guard<std::mutex> lock(msg_mutex_);
                         keyboard_msg.position[2] -= 0.1;
                         // keyboard_msg.yaw = -3.14; // [-PI:PI]
                         keyboard_msg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
                         trajectory_setpoint_publisher_->publish(keyboard_msg);
                         RCLCPP_INFO(this->get_logger(), "Moving Down");
                         break;
+                    }
 
                     case 'x':
                         RCLCPP_INFO(this->get_logger(), "Exiting...");
+                        rclcpp::shutdown();
                         return;
 
                     default:
@@ -170,6 +214,11 @@ class DroneKeyboardControl : public rclcpp::Node
 
         void status_callback(const px4_msgs::msg::VehicleStatus::SharedPtr msg)
         {
+            if (last_arming_state_ == static_cast<int>(msg->arming_state)) {
+                return;
+            }
+            last_arming_state_ = static_cast<int>(msg->arming_state);
+
             // 检查无人机是否解锁
             if (msg->arming_state == px4_msgs::msg::VehicleStatus::ARMING_STATE_ARMED)
             {
@@ -199,7 +248,10 @@ class DroneKeyboardControl : public rclcpp::Node
 
 
 
-        std::thread control_thread_; // 用于存储新线程
+        std::mutex msg_mutex_;
+        std::thread control_thread_;  // 控制指令发布线程
+        std::thread keyboard_thread_; // 键盘输入监听线程
+        int last_arming_state_{-1};
 
 
 };
