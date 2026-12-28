@@ -18,6 +18,8 @@
 #include <px4_msgs/msg/sensor_gps.hpp>
 #include <px4_msgs/msg/vehicle_rates_setpoint.hpp>
 #include <px4_msgs/msg/vehicle_control_mode.hpp>
+#include <px4_msgs/msg/vehicle_status.hpp>
+#include <px4_msgs/msg/vehicle_local_position.hpp>
 #include <GeographicLib/LocalCartesian.hpp>
 
 #include <chrono>
@@ -51,6 +53,18 @@ private:
 
     rclcpp::Subscription<VehicleRatesSetpoint>::SharedPtr vehicle_rates_setpoint_subscription_;
     rclcpp::Subscription<SensorGps>::SharedPtr global_position_sub_;
+    rclcpp::Subscription<VehicleStatus>::SharedPtr status_sub_;
+    rclcpp::Subscription<VehicleStatus>::SharedPtr status_v1_sub_;
+    rclcpp::Subscription<VehicleLocalPosition>::SharedPtr local_pos_sub_;
+
+    // ---- Offboard 失联重锚定状态 ----
+    VehicleLocalPosition last_pos_{};
+    uint8_t nav_state_ = 0;
+    bool was_offboard_ = false;
+    bool reanchor_ = false;
+    uint64_t entry_time_ = 0;
+    uint64_t hold_until_ = 0;
+    double last_status_rx_s_ = 0.0;
 
     std::vector<double> enu_xyz = {0, 0, 0};
     std::vector<double> init_enu_xyz = {0, 0, 0};

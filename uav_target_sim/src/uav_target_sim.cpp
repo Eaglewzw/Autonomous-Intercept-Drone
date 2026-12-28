@@ -62,6 +62,36 @@ UavTargetControl::UavTargetControl() : Node("uav_target_sim")
         "/px4_2/fmu/out/vehicle_gps_position", qos,
         std::bind(&UavTargetControl::global_position_callback, this, std::placeholders::_1));
 
+    auto handle_status = [this](const VehicleStatus::SharedPtr msg) {
+        last_status_rx_s_ = this->now().seconds();
+        const bool offboard = (msg->nav_state == VehicleStatus::NAVIGATION_STATE_OFFBOARD);
+        if (was_offboard_ && !offboard) {
+            if (!reanchor_) {
+                RCLCPP_WARN(this->get_logger(),
+                    "Offboard lost (nav_state=%u); enabling re-anchor on return",
+                    static_cast<unsigned>(msg->nav_state));
+            }
+            reanchor_ = true;
+        }
+        if (offboard && nav_state_ != VehicleStatus::NAVIGATION_STATE_OFFBOARD) {
+            entry_time_ = msg->timestamp;
+            hold_until_ = 0;
+        }
+        was_offboard_ = was_offboard_ || offboard;
+        nav_state_ = msg->nav_state;
+    };
+
+    status_sub_ = this->create_subscription<VehicleStatus>(
+        "/px4_2/fmu/out/vehicle_status", qos, handle_status);
+    status_v1_sub_ = this->create_subscription<VehicleStatus>(
+        "/px4_2/fmu/out/vehicle_status_v1", qos, handle_status);
+
+    local_pos_sub_ = this->create_subscription<VehicleLocalPosition>(
+        "/px4_2/fmu/out/vehicle_local_position", qos,
+        [this](const VehicleLocalPosition::SharedPtr msg) {
+            last_pos_ = *msg;
+        });
+
     // --- 状态变量初始化 ---
     offboard_setpoint_counter_ = 0;
     theta_ = 0.0f;
@@ -92,7 +122,45 @@ UavTargetControl::UavTargetControl() : Node("uav_target_sim")
             this->arm();
             offboard_setpoint_counter_++;
         }
+        else if (reanchor_) {
+            if (!last_pos_.xy_valid || !last_pos_.z_valid) {
+                return;
+            }
+            const bool fresh = (nav_state_ == VehicleStatus::NAVIGATION_STATE_OFFBOARD) &&
+                               (last_pos_.timestamp > entry_time_);
+            if (!fresh || hold_until_ == 0) {
+                pos_x_ = last_pos_.x;
+                pos_y_ = last_pos_.y;
+                pos_z_ = last_pos_.z;
+                if (fresh) {
+                    hold_until_ = last_pos_.timestamp + 2000000ULL;
+                    RCLCPP_INFO(this->get_logger(),
+                        "Offboard returned; holding at (%.2f, %.2f, %.2f) for 2.0s before resuming",
+                        pos_x_, pos_y_, pos_z_);
+                }
+            }
+            if (!fresh || last_pos_.timestamp < hold_until_) {
+                publish_trajectory_setpoint(pos_x_, pos_y_, pos_z_);
+                return;
+            }
+            theta_ = std::atan2(pos_y_, pos_x_);
+            vel_x_ = (motion_mode_ == MotionMode::SINUSOIDAL) ? base_speed_ : 0.0f;
+            vel_y_ = 0.0f;
+            reanchor_ = false;
+            RCLCPP_INFO(this->get_logger(),
+                "Re-anchor complete; resuming motion from (%.2f, %.2f, %.2f), theta=%.2f rad",
+                pos_x_, pos_y_, pos_z_, theta_);
+        }
         else {
+            if (was_offboard_ && last_status_rx_s_ > 0.0 &&
+                (this->now().seconds() - last_status_rx_s_) > 1.5) {
+                RCLCPP_WARN(this->get_logger(),
+                    "VehicleStatus link timeout (>1.5s); enabling re-anchor on return");
+                reanchor_ = true;
+                nav_state_ = 0;
+                hold_until_ = 0;
+                return;
+            }
             execute_motion();
         }
     });
