@@ -1,0 +1,18 @@
+uav_vision_tracker:
+  ros__parameters:
+    # ---- MAVNet 端到端检测跟踪模型 ----
+    model_path: "/home/verser/ros2_ws/src/uav_vision_tracker/models/mavnet.onnx"
+    device: 0
+    cuda_graph: true
+    tf32: true
+    # 模型内部已内置 0.33 可见门限；如需更严格过滤可调高此值
+    min_score: 0.0
+
+    # ---- ROS 2 话题（与 uav_vision_dectect 保持完全一致，无缝对接 uav_vision_png / uav_rl_guidance）----
+    image_topic: "/camera/image"
+    result_topic: "/camera_detect_result"
+
+    # ---- 本地可视化预览窗口 ----
+    show_window: true
+    window_width: 960
+    window_height: 540
