@@ -15,24 +15,33 @@
 
 ### 1. 引导层 (Guidance Layer)
 
-由像素偏差 $(e_x, e_y)$ 与焦距 $f$ 构造相机系视线向量 $\mathbf{v}_{\text{cam}} = [e_x, e_y, f]^T$，经外参 $R_{c2b}$ 与曝光时刻 SLERP 同步的机体姿态 $R_{b2n}(q_{\text{sync}})$ 变换至惯性 NED 系并单位化：
+由像素偏差 `ex`、`ey` 与相机焦距 `f` 构造相机系视线向量，经外参旋转矩阵与曝光时刻 SLERP 同步的机体姿态变换至惯性 NED 系并单位化：
 
 $$
-\mathbf{u}_{\text{meas}} = \frac{R_{b2n}(q_{\text{sync}})\, R_{c2b}\, \mathbf{v}_{\text{cam}}}{\left\|R_{b2n}(q_{\text{sync}})\, R_{c2b}\, \mathbf{v}_{\text{cam}}\right\|}
+\mathbf{v}_{\mathrm{cam}} = \begin{bmatrix} e_x \\ e_y \\ f \end{bmatrix}, \qquad
+\mathbf{u}_{\mathrm{meas}} = \frac{R_{b2n}(q_{\mathrm{sync}})\, R_{c2b}\, \mathbf{v}_{\mathrm{cam}}}{\left\|R_{b2n}(q_{\mathrm{sync}})\, R_{c2b}\, \mathbf{v}_{\mathrm{cam}}\right\|}
 $$
 
-通过球面 $\alpha\text{-}\beta$ 滤波器估计惯性系单位视线向量 $\hat{\mathbf{u}}_{\text{los}}$ 与视线角速度 $\hat{\boldsymbol{\omega}}_{\text{los}}$，按比例导引律旋转期望速度方向，使视线角速率趋于零：
+随后通过球面 α-β 滤波器估计惯性系单位视线向量与视线角速度，按比例导引律旋转期望速度方向，使视线角速率趋于零：
 
 $$
-\frac{d\sigma}{dt} = N \frac{dq}{dt}
+\frac{d\sigma}{dt} = N \frac{dq}{dt}, \qquad
+\Delta\boldsymbol{\theta} = N\, \hat{\boldsymbol{\omega}}_{\mathrm{los}}\, \Delta t
 $$
 
-实际实现中直接以角位移 $N \hat{\boldsymbol{\omega}}_{\text{los}} \Delta t$ 在三维球面上旋转期望速度单位向量 $\hat{\mathbf{d}}_{\text{vel}}$，并施加最大前置角（`max_lead_rad`）与俯仰角（$\pm 45^\circ$）限幅。
+实现中直接以角位移向量在三维球面上旋转期望速度单位向量，并施加最大前置角（`max_lead_rad`）与俯仰角（±45°）限幅。
 
 ### 2. 视野保持层 (FOV Holding Layer)
 
-- **水平方向（$e_x$）**：以滤波后惯性系视线方位角作为期望偏航角 $\psi_d = \operatorname{atan2}(u_y, u_x)$，叠加视线方位角速率前馈 $\dot{\psi}_d$，使机头持续对准目标。
-- **纵向方向（$e_y$）**：仅在纵向像素偏差超出死区 `ey_deadzone_px` 时叠加垂直速度补偿 `k_ey`，并在目标框宽超过 `terminal_w_px` 时平滑退出，保证末端精确命中。
+- **水平方向（`ex`）**：以滤波后惯性系视线方位角作为期望偏航角，并叠加视线方位角速率前馈，使机头持续对准目标：
+
+$$
+\psi_d = \mathrm{atan2}(u_y, u_x)
+$$
+
+- **纵向方向（`ey`）**：仅在纵向像素偏差超出死区 `ey_deadzone_px` 时叠加垂直速度补偿 `k_ey`，并在目标框宽超过 `terminal_w_px` 时平滑退出，保证末端精确命中。
+
+最终实现视野保持控制目标：
 
 $$
 \begin{cases}
@@ -62,7 +71,7 @@ $$
 
 - `focal_length` / `image_width` / `image_height`：相机内参（默认 `1397.2`、`1920`、`1080`）。
 - `N_png` / `kv` / `kz`：比例导引导航比（`params.yaml` 默认 `4.8`）。
-- `los_alpha` / `los_beta`：球面 $\alpha\text{-}\beta$ 视线滤波增益（默认 `0.55` / `0.22`）。
+- `los_alpha` / `los_beta`：球面 α-β 视线滤波增益（默认 `0.55` / `0.22`）。
 - `speed_cmd` / `d_gain`：期望冲击速度上限（默认 `7.5 m/s`）与平滑加速步长（默认 `1.5 m/s`）。
 - `ey_deadzone_px` / `k_ey` / `terminal_w_px`：软垂直视场边界保护参数。
 - `standby_altitude`：待机高度（NED，默认 `-6.8`）。
