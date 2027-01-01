@@ -76,7 +76,8 @@ The system adopts a layered ROS 2 architecture, ensuring high flexibility and re
 | **Learned Guidance** | Reinforcement learning based GRU policy guidance, replacing traditional PNG | `uav_rl_guidance` | 🆕 **RL solution (replaces vision_png)** |
 | **Control Layer** | PX4 Offboard interface, velocity/attitude closed-loop control | `uav_vehicle_controller`, `px4_ros_com` | Core control foundation |
 | **Simulation Layer** | Target drone dynamics simulation, multiple motion mode support, intercept environment generation | `uav_target_sim` | Simulation support |
-| **Earlier Solution** | Image-based visual servo control solution | `uav_ibvs_control` | **Deprecated (code kept for reference only)** |
+
+> Note: The earlier image-based visual servoing package `uav_ibvs_control` has been removed from this repository. Vision-based interception now uses `uav_vision_png`.
 
 ---
 
