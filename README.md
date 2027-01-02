@@ -20,7 +20,7 @@
 
 Developed in the ROS 2 environment and combined with the PX4 firmware and the Gazebo simulator, this system implements a closed loop from target discovery to simulated interception. The main features include:
 
-*   **Visual Target Detection & Tracking**: Uses the end-to-end small-target detector-tracker **MAVNet** to detect and track drone targets in real time.
+*   **Visual Target Detection**: Uses a trained YOLO model and a tracking model (LightTrack) to recognize and track drone targets in the field of view in real time.
 *   **Proportional Navigation Guidance**: Generates intercept trajectories based on the Proportional Navigation Guidance (PNG) law to achieve precise lead interception of dynamic targets.
 *   **Simulation Verification System**: Built on PX4 software-in-the-loop (SITL), it supports offline algorithm verification and parameter tuning in the Gazebo environment.
 *   **Data Analysis Tools**: Built-in kinematics and visual metrics recording scripts are provided for quantitative evaluation of guidance law accuracy and visual tracking stability.
@@ -53,10 +53,10 @@ Developed in the ROS 2 environment and combined with the PX4 firmware and the Ga
   <p><i>(Each demo shows synchronized Interceptor FPV + Gazebo 3D View + 2D Top-Down Trajectory + Relative Distance; click any GIF to enlarge.)</i></p>
 </div>
 
-### 3. Small-Target Drone Detection & Tracking Framework (MAVNet)
+### 3. Small-Target Drone Detection Framework
 <div align="center">
-  <img src="uav_vision_tracker/assets/MAVNet.png" alt="MAVNet end-to-end small-target drone detection and tracking architecture" width="85%">
-  <p><i>(End-to-end small-target UAV detection and tracking network MAVNet, implemented in <code>uav_vision_tracker</code>.)</i></p>
+  <img src="assets/小目标无人机检测框架.png" alt="Small-target detection framework" width="80%">
+  <p><i>(Vision processing pipeline optimized for drone "point targets".)</i></p>
 </div>
 
 ---
@@ -66,18 +66,16 @@ Developed in the ROS 2 environment and combined with the PX4 firmware and the Ga
 The system adopts a layered ROS 2 architecture, ensuring high flexibility and real-time performance:
 
 <div align="center">
-  <img src="uav_vision_png/assets/vision_png_architecture.png" alt="uav_vision_png UAV interception system architecture" width="85%">
+  <img src="assets/框架.png" alt="Architecture diagram" width="80%">
 </div>
 
 | Module | Description | Key Packages | Status/Notes |
 | :--- | :--- | :--- | :--- |
-| **Perception Layer (Recommended)** | End-to-end small-target detection and tracking (MAVNet) | `uav_vision_tracker` | **Current primary solution** |
-| **Vision Guidance Layer** | Pixel error processing, 3D LOS filtering, and 3D PNG guidance | `uav_vision_png` | **Current primary solution** |
+| **Perception Layer** | Target detection, pixel error computation, line-of-sight angle extraction | `uav_vision_dectect`, `uav_vision_png` | **Current primary solution** |
 | **Guidance Layer** | PNG guidance law computation, lead compensation, trajectory generation | `uav_png_intercept` | **Pure PNG solution (does not rely on vision)** |
 | **Learned Guidance** | Reinforcement learning based GRU policy guidance, replacing traditional PNG | `uav_rl_guidance` | 🆕 **RL solution (replaces vision_png)** |
 | **Control Layer** | PX4 Offboard interface, velocity/attitude closed-loop control | `uav_vehicle_controller`, `px4_ros_com` | Core control foundation |
 | **Simulation Layer** | Target drone dynamics simulation, multiple motion mode support, intercept environment generation | `uav_target_sim` | Simulation support |
-| **Legacy Perception** | Earlier YOLO + LightTrack cascade detection and tracking | `uav_vision_dectect` | **Deprecated (will be removed in the future)** |
 
 > Note: The earlier image-based visual servoing package `uav_ibvs_control` has been removed from this repository. Vision-based interception now uses `uav_vision_png`.
 
@@ -223,14 +221,8 @@ Please run each node in a separate terminal in the following order:
    > The policy model (ONNX `.onnx`) is stored under `uav_rl_guidance/models/`.
    > The training code is available at [AeroIntercept](https://github.com/Eaglewzw/AeroIntercept). To update the model, run `python3 uav_rl_guidance/src/export_onnx.py`.
 
-3. **Start Vision Detection & Tracking**:
+3. **Start Vision Detection**:
    ```bash
-   # Recommended: new end-to-end visual detector-tracker (MAVNet)
-   ros2 run uav_vision_tracker uav_vision_tracker
-   # Or launch with config/params.yaml
-   ros2 launch uav_vision_tracker vision_tracker.launch.py
-
-   # Original vision detector (YOLO + LightTrack; deprecated and will be removed in the future, kept temporarily for reference)
    ros2 run uav_vision_dectect uav_vision_dectect
    ```
 ---

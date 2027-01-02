@@ -24,7 +24,7 @@
 
 该系统在 ROS 2 环境下开发，结合 PX4 固件与 Gazebo 仿真器，实现了从目标发现到仿真拦截的全链路闭环。主要功能包括：
 
-*   **视觉目标检测与跟踪**：基于端到端小目标检测跟踪模型 **MAVNet** 实时发现并稳定跟踪视场内的无人机目标。
+*   **视觉目标检测**：利用训练的 YOLO 模型和跟踪模型（LightTrack）实时识别并跟踪视场内的无人机目标。
 *   **比例导引制导**：基于比例导引律（Proportional Navigation Guidance, PNG）生成拦截轨迹，实现对动态目标的精确前置拦截。
 *   **仿真验证体系**：基于 PX4 软件在环（SITL）搭建，支持在 Gazebo 环境中进行算法的离线验证与参数调优。
 *   **数据分析工具**：内置运动学与视觉指标记录脚本，用于定量评估制导律精度与视觉追踪稳定性。
@@ -57,10 +57,10 @@
   <p><i>（每个画面同步展示拦截机第一视角 + Gazebo 3D 第三视角 + 2D 俯视轨迹 + 相对距离曲线，点击可放大查看）</i></p>
 </div>
 
-### 3. 小目标无人机检测与跟踪框架（MAVNet）
+### 3. 小目标无人机检测框架
 <div align="center">
-  <img src="uav_vision_tracker/assets/MAVNet.png" alt="MAVNet 小目标无人机检测与跟踪架构" width="85%">
-  <p><i>（端到端小目标无人机检测与跟踪网络 MAVNet，对应功能包 <code>uav_vision_tracker</code>）</i></p>
+  <img src="assets/小目标无人机检测框架.png" alt="小目标检测框架" width="80%">
+  <p><i>（针对无人机“点目标”优化的视觉处理流程）</i></p>
 </div>
 
 ---
@@ -70,18 +70,16 @@
 系统采用 ROS 2 分层架构，确保了极高的灵活性与实时性：
 
 <div align="center">
-  <img src="uav_vision_png/assets/vision_png_architecture.png" alt="uav_vision_png 无人机拦截系统架构图" width="85%">
+  <img src="assets/框架.png" alt="框架图" width="80%">
 </div>
 
 | 模块名称 | 功能描述 | 关键包 | 状态/备注 |
 | :--- | :--- | :--- | :--- |
-| **感知层（推荐）** | 端到端小目标检测与跟踪（MAVNet） | `uav_vision_tracker` | **当前主方案** |
-| **视觉制导层** | 像素误差处理、三维视线滤波与 3D PNG 导引 | `uav_vision_png` | **当前主方案** |
+| **感知层** | 目标检测、像素误差计算、视线角提取 | `uav_vision_dectect`, `uav_vision_png` | **当前主方案** |
 | **制导层** | PNG 导引率计算、前置量补、轨迹生成 | `uav_png_intercept` | **纯PNG方案 (不依赖视觉)** |
 | **学习制导** | 基于强化学习的 GRU 策略制导，取代传统 PNG | `uav_rl_guidance` | 🆕 **RL 方案 (替代 vision_png)** |
 | **控制层** | PX4 Offboard 接口、速度/姿态闭环控制 | `uav_vehicle_controller`, `px4_ros_com` | 核心控制底座 |
 | **仿真层** | 目标机动态模拟、多运动模式支持、拦截环境生成 | `uav_target_sim` | 仿真支持 |
-| **旧版感知** | 早期 YOLO + LightTrack 级联检测跟踪 | `uav_vision_dectect` | **已弃用（后续将废除并删除）** |
 
 > 注：早期基于图像的视觉伺服方案 `uav_ibvs_control` 已从本仓库移除，当前视觉制导拦截统一使用 `uav_vision_png`。
 
@@ -227,14 +225,8 @@ source install/setup.bash
    > 策略模型（ONNX `.onnx`）存放在 `uav_rl_guidance/models/` 下，
    > 训练代码见 [AeroIntercept](https://github.com/Eaglewzw/AeroIntercept)，更新模型时执行 `python3 uav_rl_guidance/src/export_onnx.py`。
 
-3. **启动视觉检测与跟踪**:
+3. **启动视觉检测**:
    ```bash
-   # 推荐：新版端到端视觉检测跟踪（MAVNet）
-   ros2 run uav_vision_tracker uav_vision_tracker
-   # 或通过 launch 文件加载 config/params.yaml
-   ros2 launch uav_vision_tracker vision_tracker.launch.py
-
-   # 原始视觉检测（YOLO + LightTrack，已弃用，后续将废除并删除，此处暂留供参考）
    ros2 run uav_vision_dectect uav_vision_dectect
    ```
 ---
