@@ -2,6 +2,10 @@
 
 本功能包为无人机纯视觉自主拦截制导控制节点，整体思想参考 IEEE T-IE 2025 论文 *"Precise Interception Flight Targets by Image-based Visual Servoing of Multicopter"*。与原论文采用角速率/推力环直接控制不同，本实现采用**纯视觉三维矢量比例导引（3D Vector PNG）+ PX4 速度环控制**，通过单目相机实现对动态非合作飞行目标的拦截。
 
+<div align="center">
+  <img src="assets/vision_png_architecture.png" alt="uav_vision_png 系统架构图" width="90%">
+</div>
+
 ## 🚀 核心特性
 
 - **视觉 + 比例导引（3D PNG）**：纯视觉提取惯性系视线角并引入比例导引律，通过控制速度方向使拦截轨迹更平滑，显著降低末端过载。
